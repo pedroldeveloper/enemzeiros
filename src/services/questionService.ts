@@ -4,6 +4,8 @@ const API_ROOT = 'https://api.enem.dev/v1';
 const DATABASE_NAME = 'enemzeiros-question-bank';
 const DATABASE_VERSION = 1;
 const STORE_NAME = 'questions';
+const API_PAGE_SIZE = 50;
+const API_REQUEST_INTERVAL_MS = 1200;
 export const HISTORICAL_YEARS = Array.from({ length: 15 }, (_, index) => 2009 + index);
 
 export type QuestionBankProgress = {
@@ -169,19 +171,30 @@ async function fetchYear(year: number): Promise<PracticeQuestion[]> {
   let requests = 0;
 
   while (hasMore && requests < 10) {
-    if (requests > 0) await delay(1100);
+    if (requests > 0) await delay(API_REQUEST_INTERVAL_MS);
     const url = new URL(`${API_ROOT}/exams/${year}/questions`);
-    url.searchParams.set('limit', '200');
+    url.searchParams.set('limit', String(API_PAGE_SIZE));
     url.searchParams.set('offset', String(offset));
     let response: Response | null = null;
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      response = await fetch(url);
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      try {
+        response = await fetch(url);
+      } catch {
+        throw new Error(`Não foi possível conectar à fonte de questões para a prova ${year}. Confira a internet e tente de novo.`);
+      }
       if (response.status !== 429) break;
       const retryAfter = Number(response.headers.get('Retry-After'));
-      await delay(Math.max(1200, Number.isFinite(retryAfter) ? retryAfter : 1200));
+      if (attempt < 3) {
+        await delay(Math.max(API_REQUEST_INTERVAL_MS, Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : API_REQUEST_INTERVAL_MS * (attempt + 1)));
+      }
     }
     requests += 1;
-    if (!response?.ok) throw new Error(`A fonte de questões não respondeu para o ano ${year}. Tente novamente em alguns instantes.`);
+    if (!response?.ok) {
+      if (response?.status === 429) throw new Error(`A fonte limitou as consultas da prova ${year}. Aguarde alguns segundos e tente de novo; as questões já baixadas foram preservadas.`);
+      const errorBody = await response?.clone().json().catch(() => null) as { error?: { message?: string } } | null;
+      const detail = errorBody?.error?.message;
+      throw new Error(`A fonte recusou a prova ${year} (HTTP ${response?.status ?? 'desconhecido'}).${detail ? ` ${detail}` : ' Tente novamente em alguns instantes.'}`);
+    }
 
     const result = await response.json() as ApiResponse;
     const batch = (Array.isArray(result.questions) ? result.questions : [])
