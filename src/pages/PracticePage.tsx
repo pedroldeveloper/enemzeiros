@@ -4,6 +4,18 @@ import type { PracticeQuestion } from '../data/questions';
 import { downloadHistoricalQuestionBank, getCachedQuestionBank, type QuestionBankProgress } from '../services/questionService';
 import { useProgress } from '../context/ProgressContext';
 
+const ALL_AREAS = 'Todas as áreas';
+const ALL_SUBJECTS = 'Todas as matérias';
+const PRACTICE_AREAS = ['Ciências Humanas', 'Ciências da Natureza', 'Linguagens', 'Matemática'];
+const SUBJECTS_BY_AREA: Record<string, string[]> = {
+  'Ciências Humanas': ['Filosofia', 'Geografia', 'História', 'Sociologia', 'Não classificada'],
+  'Ciências da Natureza': ['Biologia', 'Física', 'Química', 'Não classificada'],
+  Linguagens: ['Português', 'Inglês', 'Espanhol', 'Não classificada'],
+  Matemática: ['Matemática'],
+};
+const ALL_PRACTICE_SUBJECTS = [...new Set(Object.values(SUBJECTS_BY_AREA).flat())]
+  .sort((a, b) => a.localeCompare(b, 'pt-BR'));
+
 function sourceLabel(question: PracticeQuestion) {
   return 'Questão de prova · ENEM ' + (question.examYear ?? 'acervo');
 }
@@ -16,7 +28,8 @@ export function PracticePage() {
   const [downloadProgress, setDownloadProgress] = useState<QuestionBankProgress | null>(null);
   const [bankError, setBankError] = useState('');
   const [bankNotice, setBankNotice] = useState('');
-  const [subject, setSubject] = useState('Todas as áreas');
+  const [area, setArea] = useState(ALL_AREAS);
+  const [subject, setSubject] = useState(ALL_SUBJECTS);
   const [year, setYear] = useState('todos');
   const [mode, setMode] = useState<'all' | 'wrong' | 'favorites'>('all');
   const [seen, setSeen] = useState<string[]>([]);
@@ -40,8 +53,8 @@ export function PracticePage() {
   }, []);
 
   const fullPool = useMemo(() => officialQuestions.filter((question) => question.source === 'official_reference'), [officialQuestions]);
-  const subjects = useMemo(() => [...new Set(fullPool.map((question) => question.subject))].sort((a, b) => a.localeCompare(b, 'pt-BR')), [fullPool]);
-  const years = useMemo(() => [...new Set(officialQuestions.map((question) => question.examYear).filter((item): item is number => typeof item === 'number'))].sort((a, b) => b - a), [officialQuestions]);
+  const subjects = area === ALL_AREAS ? ALL_PRACTICE_SUBJECTS : SUBJECTS_BY_AREA[area] ?? [];
+  const years = useMemo(() => [...new Set(fullPool.map((question) => question.examYear).filter((item): item is number => typeof item === 'number'))].sort((a, b) => b - a), [fullPool]);
   const wrongQuestions = attempts
     .filter((attempt) => !attempt.correct && attempt.questionSnapshot?.source === 'official_reference')
     .map((attempt) => attempt.questionSnapshot!);
@@ -52,7 +65,8 @@ export function PracticePage() {
       ? fullPool.filter((question) => favoriteIds.has(question.id))
       : fullPool;
   const availableQuestions = basePool.filter((question) =>
-    (subject === 'Todas as áreas' || question.subject === subject)
+    (area === ALL_AREAS || question.area === area)
+    && (subject === ALL_SUBJECTS || question.subject === subject)
     && (year === 'todos' || question.examYear === Number(year)));
   const current = availableQuestions.find((question) => question.id === currentId) ?? availableQuestions[0];
   const attemptCount = attempts.filter((attempt) => attempt.questionId === current?.id).length;
@@ -65,7 +79,7 @@ export function PracticePage() {
     setSeen([]);
     setMessage('');
     setMessageError(false);
-  }, [subject, year, mode]);
+  }, [area, subject, year, mode]);
 
   async function downloadBank() {
     setDownloadingBank(true);
@@ -164,16 +178,17 @@ export function PracticePage() {
       </section>
 
       <div className="practice-controls">
-        <label><span>Área</span><select value={subject} onChange={(event) => setSubject(event.target.value)}><option>Todas as áreas</option>{subjects.map((item) => <option key={item}>{item}</option>)}</select></label>
+        <label><span>Área</span><select value={area} onChange={(event) => { setArea(event.target.value); setSubject(ALL_SUBJECTS); }}><option>{ALL_AREAS}</option>{PRACTICE_AREAS.map((item) => <option key={item}>{item}</option>)}</select></label>
+        <label><span>Matéria</span><select value={subject} onChange={(event) => setSubject(event.target.value)}><option>{ALL_SUBJECTS}</option>{subjects.map((item) => <option key={item}>{item}</option>)}</select></label>
         <label><span>Ano</span><select value={year} onChange={(event) => setYear(event.target.value)}><option value="todos">Todos os anos</option>{years.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
         <label><span>Lista</span><select value={mode} onChange={(event) => setMode(event.target.value as typeof mode)}><option value="all">Todas as questões</option><option value="wrong">Refazer questões erradas ({wrongQuestions.length})</option><option value="favorites">Favoritas</option></select></label>
-        <div className="practice-source-count"><span>{availableQuestions.length.toLocaleString('pt-BR')} questões neste filtro</span><small>Confira os gabaritos pelo arquivo do INEP.</small></div>
+        <div className="practice-source-count"><span>{availableQuestions.length.toLocaleString('pt-BR')} questões neste filtro</span><small>Área oficial · matéria estimada pelo enunciado.</small></div>
       </div>
 
       {current ? (
         <article className="question-panel panel">
           <div className="question-topline">
-            <span className="question-subject">{current.subject} <span>·</span> {current.difficulty}</span>
+            <span className="question-subject">{current.area} <span>·</span> {current.subject} <span>·</span> {current.difficulty}</span>
             <span className="source-chip">{sourceLabel(current)}</span>
           </div>
           {current.examYear && <p className="question-exam-reference">ENEM {current.examYear} · Questão {current.questionNumber}</p>}
