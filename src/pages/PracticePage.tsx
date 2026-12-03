@@ -1,13 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, BookOpen, Bookmark, Check, CircleHelp, Download, ExternalLink, RefreshCw } from 'lucide-react';
-import { questions, type PracticeQuestion } from '../data/questions';
+import type { PracticeQuestion } from '../data/questions';
 import { downloadHistoricalQuestionBank, getCachedQuestionBank, type QuestionBankProgress } from '../services/questionService';
 import { useProgress } from '../context/ProgressContext';
 
 function sourceLabel(question: PracticeQuestion) {
-  if (question.source === 'official_reference') return 'Questão de prova · ENEM ' + (question.examYear ?? 'acervo');
-  if (question.source === 'ai_generated') return 'Questão gerada em uma versão anterior';
-  return 'Questão autoral de treino do Enemzeiros';
+  return 'Questão de prova · ENEM ' + (question.examYear ?? 'acervo');
 }
 
 export function PracticePage() {
@@ -41,10 +39,12 @@ export function PracticePage() {
     return () => { active = false; };
   }, []);
 
-  const fullPool = useMemo(() => [...questions, ...officialQuestions], [officialQuestions]);
+  const fullPool = useMemo(() => officialQuestions.filter((question) => question.source === 'official_reference'), [officialQuestions]);
   const subjects = useMemo(() => [...new Set(fullPool.map((question) => question.subject))].sort((a, b) => a.localeCompare(b, 'pt-BR')), [fullPool]);
   const years = useMemo(() => [...new Set(officialQuestions.map((question) => question.examYear).filter((item): item is number => typeof item === 'number'))].sort((a, b) => b - a), [officialQuestions]);
-  const wrongQuestions = attempts.filter((attempt) => !attempt.correct && attempt.questionSnapshot).map((attempt) => attempt.questionSnapshot!);
+  const wrongQuestions = attempts
+    .filter((attempt) => !attempt.correct && attempt.questionSnapshot?.source === 'official_reference')
+    .map((attempt) => attempt.questionSnapshot!);
   const favoriteIds = new Set(attempts.filter((attempt) => attempt.favorite).map((attempt) => attempt.questionId));
   const basePool = mode === 'wrong'
     ? wrongQuestions
@@ -138,7 +138,7 @@ export function PracticePage() {
       <section className="page-intro">
         <span className="eyebrow">BANCO DE QUESTÕES</span>
         <h2>Pratique com provas antigas.</h2>
-        <p>O acervo comunitário reúne mais de 2.700 questões do ENEM de 2009 a 2023. Baixe uma vez para guardar o texto e os gabaritos neste navegador.</p>
+        <p>Pratique com questões retiradas de provas oficiais do ENEM, organizadas pela comunidade. Baixe o acervo histórico de 2009 a 2023 para guardar enunciados e gabaritos neste navegador.</p>
       </section>
 
       <section className="question-bank-download panel">
@@ -213,7 +213,7 @@ export function PracticePage() {
         <div className="empty-state panel">
           <CircleHelp size={22} />
           <h3>Nenhuma questão neste filtro</h3>
-          <p>{mode === 'wrong' ? 'Suas questões erradas aparecerão aqui depois das primeiras tentativas.' : mode === 'favorites' ? 'Favorite uma questão para encontrá-la nesta lista.' : officialQuestions.length ? 'Este filtro não tem questões no banco.' : 'Baixe o banco de provas anteriores para começar a praticar.'}</p>
+          <p>{mode === 'wrong' ? 'Suas questões erradas aparecerão aqui depois das primeiras tentativas.' : mode === 'favorites' ? 'Favorite uma questão para encontrá-la nesta lista.' : officialQuestions.length ? 'Este filtro não tem questões no banco.' : 'Baixe o banco de questões retiradas de provas oficiais do ENEM para começar a praticar.'}</p>
           {mode !== 'all' && <button type="button" className="button button-secondary" onClick={() => setMode('all')}>Voltar ao acervo <ArrowRight size={15} /></button>}
         </div>
       )}
