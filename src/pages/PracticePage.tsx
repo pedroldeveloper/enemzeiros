@@ -55,9 +55,10 @@ export function PracticePage() {
   const fullPool = useMemo(() => officialQuestions.filter((question) => question.source === 'official_reference'), [officialQuestions]);
   const subjects = area === ALL_AREAS ? ALL_PRACTICE_SUBJECTS : SUBJECTS_BY_AREA[area] ?? [];
   const years = useMemo(() => [...new Set(fullPool.map((question) => question.examYear).filter((item): item is number => typeof item === 'number'))].sort((a, b) => b - a), [fullPool]);
-  const wrongQuestions = attempts
+  const wrongQuestionIds = new Set(attempts
     .filter((attempt) => !attempt.correct && attempt.questionSnapshot?.source === 'official_reference')
-    .map((attempt) => attempt.questionSnapshot!);
+    .map((attempt) => attempt.questionId));
+  const wrongQuestions = fullPool.filter((question) => wrongQuestionIds.has(question.id));
   const favoriteIds = new Set(attempts.filter((attempt) => attempt.favorite).map((attempt) => attempt.questionId));
   const basePool = mode === 'wrong'
     ? wrongQuestions
