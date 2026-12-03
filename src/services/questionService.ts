@@ -60,7 +60,7 @@ export async function getCachedQuestionBank(): Promise<PracticeQuestion[]> {
       request.onsuccess = () => resolve(request.result ?? []);
       request.onerror = () => reject(new Error('Não foi possível ler o banco de questões salvo.'));
     });
-    return result;
+    return result.map(restoreOfficialClassification);
   } finally {
     database.close();
   }
@@ -111,17 +111,88 @@ function safeImageUrl(value: unknown): string | null {
   }
 }
 
+function normalizeClassificationText(value: unknown): string {
+  return (typeof value === 'string' ? value : '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLocaleLowerCase('pt-BR')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function normalizeDiscipline(value: unknown): string {
+  return normalizeClassificationText(value).replace(/\s+/g, '-');
+}
+
 function mapDiscipline(discipline: unknown) {
-  switch (discipline) {
-    case 'linguagens': return { area: 'Linguagens', subject: 'Linguagens' };
+  switch (normalizeDiscipline(discipline)) {
+    case 'linguagens':
+    case 'languages':
+    case 'linguagens-codigos':
+    case 'linguagens-codigos-e-suas-tecnologias':
+      return { area: 'Linguagens', subject: 'Português' };
     case 'humanas':
-    case 'ciencias-humanas': return { area: 'Ciências Humanas', subject: 'Ciências Humanas' };
+    case 'ciencias-humanas':
+    case 'human-sciences':
+    case 'ciencias-humanas-e-suas-tecnologias':
+      return { area: 'Ciências Humanas', subject: 'Não classificada' };
     case 'natureza':
-    case 'ciencias-natureza': return { area: 'Matemática e Ciências da Natureza', subject: 'Ciências da Natureza' };
+    case 'ciencias-natureza':
+    case 'natural-sciences':
+    case 'ciencias-da-natureza':
+    case 'ciencias-da-natureza-e-suas-tecnologias':
+      return { area: 'Ciências da Natureza', subject: 'Não classificada' };
     case 'matematica':
-    case 'mathematics': return { area: 'Matemática e Ciências da Natureza', subject: 'Matemática' };
-    default: return { area: 'ENEM', subject: 'Outras' };
+    case 'mathematics':
+    case 'matematica-e-suas-tecnologias':
+      return { area: 'Matemática', subject: 'Matemática' };
+    default:
+      return { area: 'ENEM', subject: 'Não classificada' };
   }
+}
+
+const SUBJECT_TERMS: Record<string, Record<string, string[]>> = {
+  'Ciências da Natureza': {
+    Biologia: ['biologia', 'celula', 'celulas', 'dna', 'rna', 'gene', 'genes', 'genetica', 'genetico', 'evolucao', 'selecao natural', 'biodiversidade', 'ecossistema', 'ecossistemas', 'bioma', 'biomas', 'fotossintese', 'respiracao celular', 'clorofila', 'cadeia alimentar', 'teia alimentar', 'especie', 'especies', 'virus', 'bacteria', 'bacterias', 'fungos', 'parasita', 'parasitas', 'vacina', 'imunizacao', 'anticorpo', 'anticorpos', 'sistema nervoso', 'hormonio', 'hormonios', 'reproducao', 'fecundacao', 'hereditariedade', 'organismo', 'organismos', 'polinizacao', 'ecologia', 'mitocondria', 'cloroplasto', 'tecido vegetal'],
+    Física: ['fisica', 'velocidade', 'aceleracao', 'forca', 'movimento', 'energia cinetica', 'energia potencial', 'energia eletrica', 'potencia eletrica', 'trabalho mecanico', 'circuito eletrico', 'corrente eletrica', 'resistencia eletrica', 'tensao eletrica', 'voltagem', 'lei de ohm', 'frequencia', 'comprimento de onda', 'onda sonora', 'onda eletromagnetica', 'optica', 'lente', 'espelho', 'calor', 'termodinamica', 'pressao', 'densidade', 'gravidade', 'gravitação', 'inducao eletromagnetica', 'radiacao', 'impulso', 'quantidade de movimento', 'conducao termica', 'reflexao da luz', 'refracao da luz', 'potencia mecanica', 'resistividade'],
+    Química: ['quimica', 'atomo', 'atomos', 'molecula', 'moleculas', 'elemento quimico', 'tabela periodica', 'ligacao quimica', 'reacao quimica', 'equacao quimica', 'substancia', 'substancias', 'solucao aquosa', 'soluto', 'solvente', 'concentracao', 'estequiometria', 'ph', 'acido', 'acidos', 'base', 'bases', 'neutralizacao', 'combustao', 'oxidacao', 'reducao', 'eletroquimica', 'polimero', 'polimeros', 'hidrocarboneto', 'hidrocarbonetos', 'isomeria', 'saponificacao', 'etanol', 'destilacao', 'separacao de misturas', 'reagente', 'reagentes', 'produto da reacao', 'equilibrio quimico', 'ligacao ionica', 'ligacao covalente', 'titulacao'],
+  },
+  'Ciências Humanas': {
+    Geografia: ['geografia', 'cartografia', 'mapa', 'escala cartografica', 'latitude', 'longitude', 'coordenadas geograficas', 'fuso horario', 'relevo', 'clima', 'bioma', 'bacia hidrografica', 'urbanizacao', 'metropole', 'territorio', 'territorial', 'geopolitica', 'fronteira', 'agricultura', 'agronegocio', 'espaco rural', 'espaco urbano', 'populacao', 'migracao', 'migracoes', 'globalizacao', 'desmatamento', 'amazonia', 'cerrado', 'caatinga', 'vegetacao', 'demografia', 'rede urbana', 'desertificacao', 'continente', 'meridiano', 'placas tectonicas', 'aquecimento global', 'mudanca climatica', 'uso do solo', 'fuso horario', 'pirâmide etaria', 'pirâmide populacional'],
+    História: ['historia', 'historico', 'colonizacao', 'colonial', 'colonia', 'escravidao', 'escravizado', 'abolição', 'imperio', 'republica', 'revolucao', 'ditadura', 'golpe', 'guerra', 'civilizacao', 'medieval', 'feudalismo', 'antigo regime', 'iluminismo', 'renascimento', 'reforma protestante', 'independencia', 'monarquia', 'imperador', 'capitania', 'bandeirante', 'abolicionismo', 'guerra fria', 'revolta', 'mercantilismo', 'imperialismo', 'segunda guerra mundial', 'primeira guerra mundial', 'idade media', 'idade moderna', 'idade contemporanea', 'movimento abolicionista', 'regime militar'],
+    Sociologia: ['sociologia', 'sociologo', 'sociologica', 'sociedade', 'cultura', 'desigualdade social', 'classe social', 'classes sociais', 'estratificacao social', 'divisao social do trabalho', 'anomia', 'alienacao', 'ideologia', 'movimento social', 'movimentos sociais', 'cidadania', 'industria cultural', 'consumo', 'capitalismo', 'racismo', 'genero', 'identidade social', 'marx', 'durkheim', 'weber', 'bourdieu', 'fato social', 'mais valia', 'luta de classes', 'controle social', 'instituicao social', 'etnocentrismo', 'relativismo cultural'],
+    Filosofia: ['filosofia', 'filosofico', 'filosofo', 'etica', 'moral', 'epistemologia', 'metafisica', 'socrates', 'platao', 'aristoteles', 'kant', 'nietzsche', 'descartes', 'rousseau', 'hobbes', 'locke', 'maquiavel', 'foucault', 'hegel', 'epicuro', 'estoicismo', 'contratualismo', 'utilitarismo', 'ceticismo', 'virtude', 'imperativo categorico', 'mito da caverna', 'existencialismo', 'livre arbitrio', 'estado de natureza', 'teoria do conhecimento', 'razao', 'justica', 'verdade'],
+  },
+};
+
+function classifyPracticeSubject(area: string, content: string, language?: string): string {
+  const normalized = normalizeClassificationText(content);
+  if (area === 'Matemática') return 'Matemática';
+  if (area === 'Linguagens') {
+    const normalizedLanguage = normalizeClassificationText(language);
+    if (normalizedLanguage.includes('ingles') || normalizedLanguage.includes('english')) return 'Inglês';
+    if (normalizedLanguage.includes('espanhol') || normalizedLanguage.includes('spanish')) return 'Espanhol';
+    return 'Português';
+  }
+  const categories = SUBJECT_TERMS[area];
+  if (!categories) return 'Não classificada';
+  const padded = ' ' + normalized + ' ';
+  const scores = Object.entries(categories).map(([subject, terms]) => ({
+    subject,
+    score: terms.reduce((total, term) => total + (padded.includes(' ' + normalizeClassificationText(term) + ' ') ? 1 : 0), 0),
+  })).sort((a, b) => b.score - a.score);
+  if (scores[0]?.score && scores[0].score > (scores[1]?.score ?? 0)) return scores[0].subject;
+  return 'Não classificada';
+}
+
+function restoreOfficialClassification(question: PracticeQuestion): PracticeQuestion {
+  if (question.source !== 'official_reference') return question;
+  const discipline = question.topicId.match(/^enem-\d{4}-(.+)$/i)?.[1];
+  if (!discipline) return question;
+  const { area } = mapDiscipline(discipline);
+  if (area === 'ENEM') return question;
+  const content = [question.prompt, question.alternativesIntroduction, ...question.options].filter(Boolean).join(' ');
+  return { ...question, area, subject: classifyPracticeSubject(area, content, question.language) };
 }
 
 function mapApiQuestion(item: ApiQuestion, year: number): PracticeQuestion | null {
@@ -132,7 +203,7 @@ function mapApiQuestion(item: ApiQuestion, year: number): PracticeQuestion | nul
   const options = alternatives.map((alternative) => plainText(alternative.text) || (safeImageUrl(alternative.file) ? 'Alternativa ilustrada' : ''));
   if (answerIndex < 0 || options.some((option) => !option)) return null;
 
-  const { area, subject } = mapDiscipline(item.discipline);
+  const { area } = mapDiscipline(item.discipline);
   const questionNumber = Number(item.index);
   const context = plainText(item.context);
   const alternativesIntroduction = plainText(item.alternativesIntroduction);
@@ -141,6 +212,7 @@ function mapApiQuestion(item: ApiQuestion, year: number): PracticeQuestion | nul
   const imageUrls = Array.isArray(item.files) ? item.files.map(safeImageUrl).filter((url): url is string => Boolean(url)).slice(0, 8) : [];
   const optionImages = alternatives.map((alternative) => safeImageUrl(alternative.file));
   const language = asText(item.language);
+  const subject = classifyPracticeSubject(area, [title, context, alternativesIntroduction, ...options].filter(Boolean).join(' '), language);
 
   return {
     id: `enem-${year}-${questionNumber}${language ? `-${language}` : ''}`,
